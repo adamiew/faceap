@@ -57,12 +57,13 @@
     }
 
     async function updateResults() {
-      const input = new facerecognition.NetInput('inputImg')
-      const { width, height } = input
+      const inputImgEl = $('#inputImg').get(0)
+      const { width, height } = inputImgEl
       const canvas = $('#overlay').get(0)
       canvas.width = width
       canvas.height = height
 
+      const input = new facerecognition.NetInput(inputImgEl)
       result = await net.locateFaces(input, minConfidence)
       facerecognition.drawDetection('overlay', result.map(det => det.forSize(width, height)))
     }
