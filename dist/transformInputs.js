@@ -1,17 +1,27 @@
 import * as tf from '@tensorflow/tfjs-core';
 import { NetInput } from './NetInput';
-export function padToSquare(imgTensor) {
+/**
+ * Pads the smaller dimension of an image tensor with zeros, such that width === height.
+ *
+ * @param imgTensor The image tensor.
+ * @param isCenterImage (optional, default: false) If true, add padding on both sides of the image, such that the image
+ * @returns The padded tensor with width === height.
+ */
+export function padToSquare(imgTensor, isCenterImage) {
+    if (isCenterImage === void 0) { isCenterImage = false; }
     return tf.tidy(function () {
-        var _a = imgTensor.shape, _ = _a[0], height = _a[1], width = _a[2];
+        var _a = imgTensor.shape.slice(1), height = _a[0], width = _a[1];
         if (height === width) {
             return imgTensor;
         }
-        if (height > width) {
-            var pad_1 = tf.fill([1, height, height - width, 3], 0);
-            return tf.concat([imgTensor, pad_1], 2);
-        }
-        var pad = tf.fill([1, width - height, width, 3], 0);
-        return tf.concat([imgTensor, pad], 1);
+        var paddingAmount = Math.floor(Math.abs(height - width) * (isCenterImage ? 0.5 : 1));
+        var paddingAxis = height > width ? 2 : 1;
+        var paddingTensorShape = imgTensor.shape.slice();
+        paddingTensorShape[paddingAxis] = paddingAmount;
+        var tensorsToStack = (isCenterImage ? [tf.fill(paddingTensorShape, 0)] : [])
+            .concat([imgTensor, tf.fill(paddingTensorShape, 0)]);
+        console.log(tensorsToStack);
+        return tf.concat(tensorsToStack, paddingAxis);
     });
 }
 export function getImageTensor(input) {
