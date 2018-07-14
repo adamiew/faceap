@@ -20,18 +20,18 @@
     </div>
     <div class="row side-by-side">
       <div class="row">
-        <label for="minConfidence">Min Confidence:</label>
-        <input disabled value="0.7" id="minConfidence" type="text" class="bold">
+        <label for="minFaceSize">Minimum Face Size:</label>
+        <input disabled value="80" id="minFaceSize" type="text" class="bold">
       </div>
       <button
         class="waves-effect waves-light btn"
-        onclick="onDecreaseThreshold()"
+        onclick="onDecreaseMinFaceSize()"
       >
         <i class="material-icons left">-</i>
       </button>
       <button
         class="waves-effect waves-light btn"
-        onclick="onIncreaseThreshold()"
+        onclick="onIncreaseMinFaceSize()"
       >
         <i class="material-icons left">+</i>
       </button>
@@ -49,29 +49,26 @@
   </div>
 
   <script>
-    let minFaceSize = 80
-    let scaleFactor = 0.709
-    let maxNumScales = 10
-    let minConfidence = 0.9
-    let stage1Threshold = 0.7
-    let stage2Threshold = 0.7
-    let stage3Threshold = 0.7
     let modelLoaded = false
-    let result
+    let minFaceSize = 80
+    let minConfidence = 0.9
+    let forwardTimes = []
 
-    function onIncreaseThreshold() {
-      minConfidence = Math.min(faceapi.round(minConfidence + 0.1), 1.0)
-      $('#minConfidence').val(minConfidence)
+    function onIncreaseMinFaceSize() {
+      minFaceSize = Math.min(faceapi.round(minFaceSize + 20), 200)
+      $('#minFaceSize').val(minFaceSize)
     }
 
-    function onDecreaseThreshold() {
-      minConfidence = Math.max(faceapi.round(minConfidence - 0.1), 0.1)
-      $('#minConfidence').val(minConfidence)
+    function onDecreaseMinFaceSize() {
+      minFaceSize = Math.max(faceapi.round(minFaceSize - 20), 20)
+      $('#minFaceSize').val(minFaceSize)
     }
 
-    function displayTimeStats(timeInMs) {
-      $('#time').val(`${timeInMs} ms`)
-      $('#fps').val(`${faceapi.round(1000 / timeInMs)}`)
+    function updateTimeStats(timeInMs) {
+      forwardTimes = [timeInMs].concat(forwardTimes).slice(0, 30)
+      const avgTimeInMs = forwardTimes.reduce((total, t) => total + t) / forwardTimes.length
+      $('#time').val(`${Math.round(avgTimeInMs)} ms`)
+      $('#fps').val(`${faceapi.round(1000 / avgTimeInMs)}`)
     }
 
     async function onPlay(videoEl) {
@@ -83,13 +80,15 @@
       canvas.width = width
       canvas.height = height
 
-      const scoreThresholds = [stage1Threshold, stage2Threshold, stage3Threshold]
+      const mtcnnParams = {
+        minFaceSize
+      }
+
       const ts = Date.now()
-      const { results, stats } = await mtcnn.forwardWithStats(videoEl, minFaceSize, scaleFactor, maxNumScales, scoreThresholds)
-      displayTimeStats(Date.now() - ts)
+      const results = await faceapi.mtcnn(videoEl, mtcnnParams)
+      updateTimeStats(Date.now() - ts)
 
       if (results) {
-        const { faceDetection, faceLandmarks } = results
         results.forEach(({ faceDetection, faceLandmarks }) => {
           if (faceDetection.score < minConfidence) {
             return
@@ -102,8 +101,7 @@
     }
 
     async function run() {
-      const weightsBuffer = await (await fetch('/uncompressed/mtcnn_model.weights')).arrayBuffer()
-      mtcnn = faceapi.mtcnn(new Float32Array(weightsBuffer))
+      await faceapi.loadMtcnnModel('/')
       modelLoaded = true
       onPlay($('#inputVideo').get(0))
       $('#loader').hide()
