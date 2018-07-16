@@ -84,10 +84,7 @@
         minFaceSize
       }
 
-      const c = faceapi.createCanvas({ width: width , height: height })
-      c.getContext('2d').drawImage(videoEl, 0, 0)
-
-      const { results, stats } = await faceapi.nets.mtcnn.forwardWithStats(c, mtcnnParams)
+      const { results, stats } = await faceapi.nets.mtcnn.forwardWithStats(videoEl, mtcnnParams)
       updateTimeStats(stats.total)
 
       if (results) {
