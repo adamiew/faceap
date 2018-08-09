@@ -17,10 +17,17 @@
   <script>
     tf = faceapi.tf
 
-    const weightsUrl = '/tmp/initial_tiny_yolov2_glorot_normal.weights'
+    const weightsUrl = '/tmp/.weights'
+
+    // hyper parameters
+    window.objectScale = 5
+    window.noObjectScale = 0.5
+    window.coordScale = 1
+
 
     window.saveEveryNthIteration = 1
     window.trainSteps = 100
+    //window.optimizer = tf.train.sgd(learningRate)
     window.optimizer = tf.train.adam(0.001, 0.9, 0.999, 1e-8)
 
     function lossFunction(labels, out) {
