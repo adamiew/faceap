@@ -1,111 +1,80 @@
 import * as faceapi from '../../../src';
-import { describeWithNets, expectAllTensorsReleased } from '../../utils';
-import { expectMtcnnResults } from './expectMtcnnResults';
-import { IPoint, fetchImage, fetchJson } from '../../../src';
+import { describeWithNets, expectAllTensorsReleased, assembleExpectedFullFaceDescriptions, ExpectedFullFaceDescription } from '../../utils';
+import { expectedMtcnnBoxes } from './expectMtcnnResults';
+import { fetchImage } from '../../../src';
+import { MtcnnOptions } from '../../../src/mtcnn/MtcnnOptions';
+import { expectFaceDetections } from '../../expectFaceDetections';
+import { expectFullFaceDescriptions } from '../../expectFullFaceDescriptions';
+import { expectFaceDetectionsWithLandmarks } from '../../expectFaceDetectionsWithLandmarks';
 
 describe('mtcnn', () => {
 
   let imgEl: HTMLImageElement
-  let expectedMtcnnLandmarks: IPoint[][]
+  let expectedFullFaceDescriptions: ExpectedFullFaceDescription[]
+  const expectedScores = [1.0, 1.0, 1.0, 1.0, 0.99, 0.99]
 
   beforeAll(async () => {
     imgEl = await fetchImage('base/test/images/faces.jpg')
-    expectedMtcnnLandmarks = await fetchJson<IPoint[][]>('base/test/data/mtcnnFaceLandmarkPositions.json')
+    expectedFullFaceDescriptions = await assembleExpectedFullFaceDescriptions(expectedMtcnnBoxes)
   })
 
-  describeWithNets('uncompressed weights', { withMtcnn: { quantized: false } }, ({ mtcnn }) => {
+  describeWithNets('detectAllFaces', { withAllFacesMtcnn: true }, () => {
 
-
-    it('minFaceSize = 20, finds all faces', async () => {
-      const forwardParams = {
+    it('detectAllFaces', async () => {
+      const options = new MtcnnOptions({
         minFaceSize: 20
-      }
+      })
 
-      const results = await mtcnn.forward(imgEl, forwardParams)
+      const results = await faceapi.detectAllFaces(imgEl, options)
+
+      const maxBoxDelta = 2
       expect(results.length).toEqual(6)
+      expectFaceDetections(results, expectedMtcnnBoxes, expectedScores, maxBoxDelta)
+    })
+
+    it('detectAllFaces.withFaceLandmarks().withFaceDescriptors()', async () => {
+      const options = new MtcnnOptions({
+        minFaceSize: 20
+      })
+
+      const results = await faceapi
+        .detectAllFaces(imgEl, options)
+        .withFaceLandmarks()
 
       const deltas = {
         maxBoxDelta: 2,
-        maxLandmarksDelta: 5
+        maxLandmarksDelta: 6
       }
-      expectMtcnnResults(results, expectedMtcnnLandmarks, deltas)
-    })
-
-    it('minFaceSize = 80, finds all faces', async () => {
-      const forwardParams = {
-        minFaceSize: 80
-      }
-
-      const results = await mtcnn.forward(imgEl, forwardParams)
-
       expect(results.length).toEqual(6)
-      const deltas = {
-        maxBoxDelta: 15,
-        maxLandmarksDelta: 13
-      }
-      expectMtcnnResults(results, expectedMtcnnLandmarks, deltas)
+      expectFaceDetectionsWithLandmarks(results, expectedFullFaceDescriptions, expectedScores, deltas)
     })
 
-    it('all optional params passed, finds all faces', async () => {
-      const forwardParams = {
-        maxNumScales: 10,
-        scaleFactor: 0.8,
-        scoreThresholds: [0.8, 0.8, 0.9],
+    it('detectAllFaces.withFaceLandmarks().withFaceDescriptors()', async () => {
+      const options = new MtcnnOptions({
         minFaceSize: 20
-      }
-
-      const results = await mtcnn.forward(imgEl, forwardParams)
-      expect(results.length).toEqual(6)
-
-      const deltas = {
-        maxBoxDelta: 8,
-        maxLandmarksDelta: 7
-      }
-      expectMtcnnResults(results, expectedMtcnnLandmarks, deltas)
-    })
-
-    it('scale steps passed, finds all faces', async () => {
-      const forwardParams = {
-        scaleSteps: [0.6, 0.4, 0.2, 0.15, 0.1, 0.08, 0.02]
-      }
-
-      const results = await mtcnn.forward(imgEl, forwardParams)
-      expect(results.length).toEqual(6)
-
-      const deltas = {
-        maxBoxDelta: 8,
-        maxLandmarksDelta: 10
-      }
-      expectMtcnnResults(results, expectedMtcnnLandmarks, deltas)
-    })
-
-  })
-
-  describe('no memory leaks', () => {
-
-    describe('NeuralNetwork, uncompressed model', () => {
-
-      it('disposes all param tensors', async () => {
-        await expectAllTensorsReleased(async () => {
-          const res = await fetch('base/weights_uncompressed/mtcnn_model.weights')
-          const weights = new Float32Array(await res.arrayBuffer())
-          const net = faceapi.createMtcnn(weights)
-          net.dispose()
-        })
       })
 
+      const results = await faceapi
+        .detectAllFaces(imgEl, options)
+        .withFaceLandmarks()
+        .withFaceDescriptors()
+
+      const deltas = {
+        maxBoxDelta: 2,
+        maxLandmarksDelta: 6,
+        maxDescriptorDelta: 0.4
+      }
+      expect(results.length).toEqual(6)
+      expectFullFaceDescriptions(results, expectedFullFaceDescriptions, expectedScores, deltas)
     })
 
-    describe('NeuralNetwork, quantized model', () => {
-
-      it('disposes all param tensors', async () => {
-        await expectAllTensorsReleased(async () => {
-          const net = new faceapi.Mtcnn()
-          await net.load('base/weights')
-          net.dispose()
-        })
+    it('no memory leaks', async () => {
+      await expectAllTensorsReleased(async () => {
+        await faceapi
+          .detectAllFaces(imgEl, new MtcnnOptions({ minFaceSize: 200 }))
+          .withFaceLandmarks()
+          .withFaceDescriptors()
       })
-
     })
 
   })
