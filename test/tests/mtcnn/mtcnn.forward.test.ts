@@ -13,8 +13,8 @@ describe('mtcnn.forward', () => {
     expectedMtcnnLandmarks = await fetchJson<IPoint[][]>('base/test/data/mtcnnFaceLandmarkPositions.json')
   })
 
-  describeWithNets('uncompressed weights', { withMtcnn: { quantized: false } }, ({ mtcnn }) => {
-
+  // "quantized" actually means loaded from manifest.json, since there is no quantization applied to the mtcnn model
+  describeWithNets('quantized weights', { withMtcnn: { quantized: true } }, ({ mtcnn }) => {
 
     it('minFaceSize = 20, finds all faces', async () => {
       const forwardParams = {
@@ -25,6 +25,7 @@ describe('mtcnn.forward', () => {
       expect(results.length).toEqual(6)
 
       const deltas = {
+        maxScoreDelta: 0.01,
         maxBoxDelta: 2,
         maxLandmarksDelta: 5
       }
@@ -40,6 +41,7 @@ describe('mtcnn.forward', () => {
 
       expect(results.length).toEqual(6)
       const deltas = {
+        maxScoreDelta: 0.01,
         maxBoxDelta: 15,
         maxLandmarksDelta: 13
       }
@@ -58,6 +60,7 @@ describe('mtcnn.forward', () => {
       expect(results.length).toEqual(6)
 
       const deltas = {
+        maxScoreDelta: 0.01,
         maxBoxDelta: 8,
         maxLandmarksDelta: 7
       }
@@ -73,39 +76,19 @@ describe('mtcnn.forward', () => {
       expect(results.length).toEqual(6)
 
       const deltas = {
+        maxScoreDelta: 0.01,
         maxBoxDelta: 8,
         maxLandmarksDelta: 10
       }
       expectMtcnnResults(results, expectedMtcnnLandmarks, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0], deltas)
     })
 
-  })
-
-  describe('no memory leaks', () => {
-
-    describe('NeuralNetwork, uncompressed model', () => {
-
-      it('disposes all param tensors', async () => {
-        await expectAllTensorsReleased(async () => {
-          const res = await fetch('base/weights_uncompressed/mtcnn_model.weights')
-          const weights = new Float32Array(await res.arrayBuffer())
-          const net = faceapi.createMtcnn(weights)
-          net.dispose()
-        })
+    it('no memory leaks', async () => {
+      await expectAllTensorsReleased(async () => {
+        const net = new faceapi.Mtcnn()
+        await net.load('base/weights')
+        net.dispose()
       })
-
-    })
-
-    describe('NeuralNetwork, quantized model', () => {
-
-      it('disposes all param tensors', async () => {
-        await expectAllTensorsReleased(async () => {
-          const net = new faceapi.Mtcnn()
-          await net.load('base/weights')
-          net.dispose()
-        })
-      })
-
     })
 
   })
