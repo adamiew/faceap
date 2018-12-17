@@ -3,12 +3,13 @@
 <head>
   <script src="face-api.js"></script>
   <script src="FileSaver.js"></script>
-  <script src="js/commons.js"></script>
+  <script src="commons.js"></script>
+  <script src="js/faceExpressionsCommons.js"></script>
 </head>
 <body>
   <div id="container"></div>
   <div id="template" style="display: inline-flex; flex-direction: column;">
-    <span class="emotion-text"></span>
+    <span class="faceExpression-text"></span>
     <span class="predicted-text"></span>
   </div>
 
@@ -21,7 +22,7 @@
     window.net = new faceapi.FaceExpressionNet(dummyLandmarkNet.faceFeatureExtractor)
 
     // uri to weights file of last checkpoint
-    const modelCheckpoint = 'tmp/initial_classifier.weights'
+    const modelCheckpoint = 'tmp/classifier/initial_classifier.weights'
     const startEpoch = 0
 
     const learningRate = 0.1 // 0.001
@@ -31,8 +32,6 @@
 
     window.iterDelay = 0
     window.withLogging = true
-
-    const log = (str, ...args) => console.log(`[${[(new Date()).toTimeString().substr(0, 8)]}] ${str || ''}`, ...args)
 
     async function load() {
       window.trainData = await faceapi.fetchJson('trainData.json')
@@ -44,29 +43,10 @@
       window.net.variable()
     }
 
-    function prepareDataForEpoch() {
-      return faceapi.shuffleArray(
-        Object.keys(window.trainData).map(label => {
-          let dataForLabel = window.trainData[label].map(data => ({ ...data, label }))
-          // since train data for "disgusted" have less than 2000 samples
-          // use some data twice to ensure an even distribution
-          dataForLabel = label === 'disgusted'
-            ? faceapi.shuffleArray(dataForLabel.concat(dataForLabel).concat(dataForLabel)).slice(0, 2000)
-            : dataForLabel
-          return dataForLabel
-        }).reduce((flat, arr) => arr.concat(flat))
-      )
-    }
-
-    function getLabelOneHotVector(emotion) {
-      const label = faceapi.FaceExpressionNet.getEmotionLabel(emotion)
-      return Array(7).fill(0).map((_, i) => i === label ? 1 : 0)
-    }
-
     async function train() {
       await load()
 
-      const shuffledInputs = prepareDataForEpoch().slice(0, window.batchSize)
+      const shuffledInputs = prepareDataForEpoch(window.trainData).slice(0, window.batchSize)
       const batchData = shuffledInputs
       const bImages = await Promise.all(
         batchData
@@ -83,21 +63,21 @@
         console.log(i, batchData[i].label, batchData[i].img)
 
         const squaredImg = faceapi.imageToSquare(img, 112, true)
-        const emotions = faceapi.FaceExpressionNet
-          .decodeEmotions(bOneHotVectors[i])
+        const faceExpressions = faceapi.FaceExpressionNet
+          .decodeProbabilites(bOneHotVectors[i])
           .filter(e => e.probability > 0)
 
         const clone = template.cloneNode(true)
         clone.id = i
         const span = clone.firstElementChild
-        span.innerHTML = i + ':' + emotions[0].label
+        span.innerHTML = i + ':' + faceExpressions[0].faceExpression
         clone.insertBefore(squaredImg, span)
         container.appendChild(clone)
       })
 
       for (let epoch = startEpoch; epoch < Infinity; epoch++) {
 
-        const bottleneckFeatures = await window.net.faceFeatureExtractor.forward(bImages)
+        const bottleneckFeatures = await window.net.faceFeatureExtractor.runNet(bImages)
 
         const loss = optimizer.minimize(() => {
           const labels = tf.tensor2d(bOneHotVectors)
@@ -109,18 +89,18 @@
             tf.Reduction.MEAN
           )
 
-          const predictedByBatch = tf.unstack(out)
+          const predictedByBatch = tf.unstack(tf.softmax(out))
           predictedByBatch.forEach((p, i) => {
             const probabilities = Array.from(p.dataSync())
-            const emotions = faceapi.FaceExpressionNet.decodeEmotions(probabilities)
+            const faceExpressions = faceapi.FaceExpressionNet.decodeProbabilites(probabilities)
             const container = document.getElementById(i)
 
-            const pred = emotions.reduce((best, curr) => curr.probability > best.probability ? curr : best)
+            const pred = faceExpressions.reduce((best, curr) => curr.probability > best.probability ? curr : best)
 
             const predNode = container.children[container.children.length - 1]
 
             predNode.innerHTML =
-              pred.label + ' (' +  faceapi.round(pred.probability) + ')'
+              pred.expression + ' (' +  faceapi.round(pred.probability) + ')'
           })
 
           return loss
