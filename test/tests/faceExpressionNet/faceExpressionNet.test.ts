@@ -41,7 +41,7 @@ describeWithBackend('faceExpressionNet', () => {
       expect(resultSurprised.surprised).toBeGreaterThan(0.95)
     })
 
-    it('computes face landmarks for batch of tf.Tensor3D', async () => {
+    it('computes face expressions for batch of tf.Tensor3D', async () => {
       const inputs = [imgElAngry, imgElSurprised].map(el => tf.browser.fromPixels(createCanvasFromMedia(el)))
 
       const results = await faceExpressionNet.predictExpressions(inputs) as FaceExpressions[]
@@ -55,7 +55,7 @@ describeWithBackend('faceExpressionNet', () => {
       expect(resultSurprised.surprised).toBeGreaterThan(0.95)
     })
 
-    it('computes face landmarks for batch of mixed inputs', async () => {
+    it('computes face expressions for batch of mixed inputs', async () => {
       const inputs = [imgElAngry, tf.browser.fromPixels(createCanvasFromMedia(imgElSurprised))]
 
       const results = await faceExpressionNet.predictExpressions(inputs) as FaceExpressions[]
